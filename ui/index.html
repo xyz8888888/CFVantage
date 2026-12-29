@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>CFVantage 优选工作台</title>
+<link rel="icon" type="image/png" href="icon.png"/>
+<link rel="stylesheet" href="style.css"/>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>CFVantage 优选工作台</h1>
+    <span class="pill" id="versionPill">v1.0.0</span>
+    <span class="pill" id="connPill"><span class="dot"></span>连接中</span>
+    <span class="pill" id="speedPill">测速源：检测中</span>
+    <span class="spacer"></span>
+    <select id="skinSelect" class="skin-select" title="切换界面皮肤">
+      <option value="dark" selected>皮肤：深空黑</option>
+      <option value="emerald">皮肤：翡翠绿</option>
+      <option value="sunset">皮肤：暖阳橙</option>
+      <option value="violet">皮肤：星云紫</option>
+    </select>
+    <button class="btn" id="btnDiag">一键自检</button>
+    <button class="btn" id="btnSettings">设置</button>
+  </header>
+
+  <div class="status-bar" id="statusBar">正在初始化本地服务...</div>
+  <div class="progress-box" id="progressBox"><div class="progress-bar" id="progressBar">0%</div></div>
+
+  <nav class="tabs">
+    <div class="tab active" data-tab="official">官方优选</div>
+    <div class="tab" data-tab="nsb">非标优选</div>
+    <div class="tab" data-tab="results">详细结果</div>
+  </nav>
+
+  <!-- 官方优选 -->
+  <section class="panel active" id="panel-official">
+    <div class="controls">
+      <div class="field"><label>IP 类型</label><select id="offFamily"><option value="4">IPv4</option><option value="6">IPv6</option></select><small></small></div>
+      <div class="field"><label>端口</label><select id="offPort">
+        <optgroup label="HTTPS">
+          <option value="443" selected>443</option><option value="2053">2053</option><option value="2083">2083</option>
+          <option value="2087">2087</option><option value="2096">2096</option><option value="8443">8443</option>
+        </optgroup>
+        <optgroup label="HTTP">
+          <option value="80">80</option><option value="8080">8080</option><option value="8880">8880</option>
+          <option value="2052">2052</option><option value="2082">2082</option><option value="2086">2086</option><option value="2095">2095</option>
+        </optgroup>
+      </select><small></small></div>
+      <div class="field"><label>扫描方式</label><select id="offMode" title="TCPing 为快速扫描，HTTPing 为真实网页首字节响应，两种模式延迟不可直接比较"><option value="httping" selected>真实网页响应（HTTP）</option><option value="tcping">快速扫描（TCP）</option></select><small>两种模式延迟不可比</small></div>
+      <div class="field"><label>并发数</label><input type="number" id="offThreads" value="100" min="1" max="300"/><small>1–300</small></div>
+      <div class="field"><label>延迟阈值 (ms)</label><input type="number" id="offDelay" value="500" min="0" max="10000"/><small>0 = 不限制</small></div>
+      <div class="field"><label>采样规模</label><select id="offScale"><option value="fast">快速 (600)</option><option value="balanced" selected>均衡 (1500)</option><option value="thorough">充分 (3000)</option></select><small></small></div>
+      <div class="field"><label>精细测试</label><select id="detailMode"><option value="httping" selected>3 次 HTTP</option><option value="tcping">10 次 TCP</option></select><small>延迟与丢包统计</small></div>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="btnStartOfficial">开始扫描与测试</button>
+      <button class="btn danger" id="btnStop" disabled>停止任务</button>
+      <label class="check"><input type="checkbox" id="offOnline" checked/> 联网更新 IP 段（失败自动用内置数据）</label>
+      <span class="spacer"></span>
+      <span class="muted" id="dataSource"></span>
+    </div>
+    <div class="card" id="dcCard" style="display:none">
+      <h3>数据中心汇总 <span class="badge" id="dcCount">0</span>
+        <span class="muted normal" style="font-size:12px">可勾选多个数据中心同时测速；多次选择结果会累加，不会覆盖</span>
+        <span class="spacer"></span>
+        <button class="btn mini primary" id="btnTestSelectedDC" disabled>测速所选数据中心 (<span id="dcSelCount">0</span>)</button>
+      </h3>
+      <div class="table-wrap"><table><thead><tr>
+        <th style="width:34px"><input type="checkbox" id="selectAllDC" title="全选/取消所有数据中心"/></th>
+        <th>数据中心</th><th>国家/地区</th><th>城市</th><th>IP 数量</th><th>平均延迟</th><th>操作</th>
+      </tr></thead><tbody id="dcBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h3>实时扫描结果 <span class="badge" id="scanCount">0</span></h3>
+      <div class="table-wrap"><table><thead><tr><th>IP 地址（点击复制）</th><th>端口</th><th>数据中心</th><th>国家/地区</th><th>城市</th><th>平均延迟</th><th>测速</th></tr></thead><tbody id="scanBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 非标优选 -->
+  <section class="panel" id="panel-nsb">
+    <div class="card">
+      <h3>导入目标清单</h3>
+      <div class="dropzone" id="dropzone">拖拽 txt / csv 文件到此处，或点击选择文件</div>
+      <input type="file" id="fileInput" accept=".txt,.csv,text/plain" style="display:none"/>
+      <div class="field"><label>也可以直接粘贴内容（每行一个，支持 IP、IP 端口、IP:端口、[IPv6]:端口、域名）</label>
+        <textarea id="nsbText" placeholder="1.2.3.4 443&#10;5.6.7.8:8443&#10;[2606:4700::1111]:443"></textarea>
+      </div>
+      <div id="parseStats" class="muted" style="margin-top:8px;font-size:12px">导入后自动显示识别结果</div>
+    </div>
+    <div class="controls">
+      <div class="field"><label>备用端口</label><input type="number" id="nsbPort" value="443" min="1" max="65535"/><small>1–65535</small></div>
+      <div class="field"><label>扫描方式</label><select id="nsbMode"><option value="httping" selected>真实网页响应（HTTP）</option><option value="tcping">快速扫描（TCP）</option></select><small>HTTP 端口自动走明文 HTTP</small></div>
+      <div class="field"><label>并发数</label><input type="number" id="nsbThreads" value="100" min="1" max="300"/><small>1–300</small></div>
+      <div class="field"><label>延迟阈值 (ms)</label><input type="number" id="nsbDelay" value="500" min="0"/><small>0 = 不限制</small></div>
+      <div class="field"><label>最终结果上限</label><input type="number" id="nsbLimit" value="1000" min="0"/><small>先测全部，仅限制最终条数</small></div>
+      <div class="field"><label>测速线程</label><input type="number" id="nsbSpeedThreads" value="1" min="1" max="20"/><small>测速时生效，准确建议 1</small></div>
+      <div class="field"><label>速度合格阈值 (MB/s)</label><input type="number" id="nsbSpeedMin" value="1" min="0" step="0.1"/><small>0 = 不筛选</small></div>
+    </div>
+    <div class="actions">
+      <label class="check"><input type="checkbox" id="nsbTls" checked/> 启用 TLS（HTTPS）</label>
+      <label class="check"><input type="checkbox" id="nsbReverify" checked/> 扫描后链路复验（剔除不可用候选）</label>
+      <button class="btn primary" id="btnStartNsb">开始非标扫描（延迟筛选）</button>
+      <button class="btn danger" id="btnStopNsb" disabled>停止任务</button>
+      <span class="muted" style="font-size:12px">扫描完成后在下方选择数据中心或国家/地区再测速</span>
+    </div>
+    <div class="card" id="nsbDcCard" style="display:none">
+      <h3>数据中心汇总 <span class="badge" id="nsbDcCount">0</span>
+        <span class="muted normal" style="font-size:12px">延迟达标的 IP 按国家/地区汇总（同一国家的多个数据中心已合并）；多次测速结果会累加，不会覆盖</span>
+        <span class="spacer"></span>
+        <button class="btn mini primary" id="btnNsbSpeedSelected" disabled>测速所选 (<span id="nsbDcSelCount">0</span>)</button>
+        <button class="btn mini" id="btnNsbSpeedAll" disabled>测速全部达标 IP (<span id="nsbAllCount">0</span>)</button>
+      </h3>
+      <div class="table-wrap"><table><thead><tr>
+        <th style="width:34px"><input type="checkbox" id="selectAllNsbDC" title="全选/取消当前列表"/></th>
+        <th>国家/地区</th><th>数据中心</th><th>IP 数量</th><th>平均延迟</th><th>已测速</th><th>速度合格</th><th>操作</th>
+      </tr></thead><tbody id="nsbDcBody"></tbody></table></div>
+    </div>
+    <div class="card">
+      <h3>非标扫描结果 <span class="badge" id="nsbCount">0</span></h3>
+      <div class="table-wrap lg"><table><thead><tr><th>IP / 域名（点击复制）</th><th>端口</th><th>数据中心</th><th>国家/地区</th><th>城市</th><th>平均延迟</th><th>链路复验</th><th>下载速度</th></tr></thead><tbody id="nsbBody"></tbody></table></div>
+    </div>
+  </section>
+
+  <!-- 详细结果 -->
+  <section class="panel" id="panel-results">
+    <div class="actions">
+      <button class="btn" id="btnFilter">筛选排序</button>
+      <button class="btn" id="btnExport">导出结果</button>
+      <button class="btn" id="btnCopyTop">复制 Top 10</button>
+      <button class="btn" id="btnBatchSpeed">批量测速（全部当前结果）</button>
+      <button class="btn" id="btnSpeedSelected">测速已勾选 (<span id="selCount">0</span>)</button>
+      <button class="btn" id="btnReverify">链路复验</button>
+      <button class="btn danger" id="btnStopResults" disabled>停止任务</button>
+      <span class="spacer"></span>
+      <span class="muted" id="filterSummary"></span>
+    </div>
+    <div class="card">
+      <h3>详细测试结果 <span class="badge" id="resCount">0</span> <span class="muted normal" style="font-size:12px">可勾选任意 IP（支持跨数据中心混合批量测速）</span></h3>
+      <div class="table-wrap lg"><table><thead><tr>
+        <th style="width:34px"><input type="checkbox" id="selectAllRows" title="全选/取消当前筛选结果"/></th>
+        <th data-sort="ip">IP 地址</th><th data-sort="port">端口</th><th data-sort="colo">数据中心</th>
+        <th data-sort="country_zh">国家/地区</th><th data-sort="city_zh">城市</th>
+        <th data-sort="loss_rate">丢包率</th><th data-sort="avg_latency_ms">平均延迟</th>
+        <th data-sort="download_mbps">下载速度</th><th>操作</th>
+      </tr></thead><tbody id="resBody"></tbody></table></div>
+      <div class="pager"><span id="pageInfo"></span><button class="btn mini" id="prevPage">上一页</button><button class="btn mini" id="nextPage">下一页</button></div>
+    </div>
+  </section>
+
+  <div class="log-box" id="logBox"><div>[系统] 等待操作...</div></div>
+</div>
+
+<!-- 筛选排序弹窗 -->
+<div class="modal-mask" id="filterModal"><div class="modal">
+  <h2>筛选与排序</h2>
+  <div class="grid2">
+    <div class="field"><label>平均延迟上限 (ms，留空不限)</label><input type="number" id="fLatency" min="0"/></div>
+    <div class="field"><label>丢包率上限 (%，留空不限)</label><input type="number" id="fLoss" min="0" max="100" step="1"/></div>
+    <div class="field"><label>下载速度下限 (MB/s，留空不限)</label><input type="number" id="fSpeed" min="0" step="0.1"/></div>
+    <div class="field"><label>数据中心 (留空不限)</label><input type="text" id="fColo" placeholder="如 HKG"/></div>
+    <div class="field"><label>IP 类型</label><select id="fFamily"><option value="">全部</option><option value="4">仅 IPv4</option><option value="6">仅 IPv6</option></select></div>
+    <div class="field"><label>排序字段</label><select id="fSort">
+      <option value="loss_rate">丢包率（推荐）</option><option value="avg_latency_ms">平均延迟</option>
+      <option value="download_mbps">下载速度</option><option value="ip">IP 地址</option>
+    </select></div>
+  </div>
+  <div class="actions" style="margin-top:12px">
+    <label class="check"><input type="checkbox" id="fOnlyTested"/> 仅看已测速</label>
+    <label class="check"><input type="checkbox" id="fOnlyQualified"/> 仅看速度合格</label>
+    <label class="check"><input type="checkbox" id="fDesc"/> 倒序</label>
+  </div>
+  <div class="modal-foot"><button class="btn" id="btnClearFilter">清除筛选</button><button class="btn" id="btnCancelFilter">取消</button><button class="btn primary" id="btnApplyFilter">应用</button></div>
+</div></div>
+
+<!-- 导出弹窗 -->
+<div class="modal-mask" id="exportModal"><div class="modal">
+  <h2>导出结果</h2>
+  <p class="muted" style="margin-top:0">导出内容与当前筛选排序后的视图完全一致。字段选择同时作用于 CSV 列与 TXT 拼接内容。</p>
+  <div class="grid2">
+    <div class="field"><label>格式</label><select id="eFormat"><option value="csv">CSV（Excel 表格）</option><option value="txt">TXT（按所选字段拼接）</option></select></div>
+    <div class="field"><label>编码</label><select id="eEncoding"><option value="utf8bom">UTF-8 BOM（Excel 推荐）</option><option value="gbk">GBK（Excel 兼容）</option><option value="utf8">UTF-8（无 BOM）</option></select></div>
+  </div>
+  <div class="field" style="margin-top:10px"><label>导出位置（留空则保存到程序根目录）</label>
+    <div class="inline"><input type="text" id="eSavePath" placeholder="例如 D:\结果\ 或 D:\结果\ip.txt"/><button class="btn" id="btnChoosePath">选择位置</button></div>
+  </div>
+  <div class="field" style="margin-top:10px"><label>导出字段（CSV 输出对应列；TXT 按所选字段拼接）</label>
+    <div id="eFields" class="field-grid"></div>
+  </div>
+  <p class="muted" id="eTxtHint" style="font-size:12px;margin:8px 0 0"></p>
+  <div class="field" style="margin-top:10px"><label>预计条数</label><input type="text" id="ePreview" readonly value="-"/></div>
+  <div class="modal-foot"><button class="btn" id="btnCancelExport">取消</button><button class="btn primary" id="btnConfirmExport">下载文件</button></div>
+</div></div>
+
+<!-- 设置弹窗 -->
+<div class="modal-mask" id="settingsModal"><div class="modal">
+  <h2>设置</h2>
+  <p class="muted" style="margin-top:0;font-size:12px">本程序所有扫描、测速与在线 IP 段下载均直接连接目标网络，不使用也不依赖任何代理配置；「一键自检」会自动识别本机系统代理与本地代理端口。</p>
+  <h4>测速地址管理</h4>
+  <div class="field"><label>选择当前测速地址（下拉菜单）</label><select id="sSpeedSelect"></select></div>
+  <div class="actions">
+    <button class="btn mini danger" id="btnDeleteSpeed">删除所选地址</button>
+    <button class="btn mini" id="btnRefreshSources">重新预检</button>
+    <span class="muted" id="speedManageResult"></span>
+  </div>
+  <div class="field"><label>添加自定义测速地址（添加前自动验证可用性）</label>
+    <div class="inline"><input type="text" id="sNewSpeed" placeholder="https://speed.cloudflare.com/__down?bytes=99999999"/><button class="btn mini primary" id="btnAddSpeed">验证并添加</button></div>
+  </div>
+  <div id="speedSourceList" class="source-list muted"></div>
+
+  <div class="modal-foot"><button class="btn danger" id="btnResetConfig">恢复默认设置</button><button class="btn" id="btnCancelSettings">取消</button><button class="btn primary" id="btnSaveSettings">保存设置</button></div>
+</div></div>
+
+<!-- 诊断弹窗 -->
+<div class="modal-mask" id="diagModal"><div class="modal">
+  <h2>一键自检与诊断建议</h2>
+  <div id="diagContent"></div>
+  <div class="modal-foot"><button class="btn primary" id="btnCloseDiag">关闭</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
